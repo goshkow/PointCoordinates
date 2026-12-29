@@ -2,6 +2,12 @@
 
 [Русская версия](README_RU.md)
 
+## 1.0.7
+
+[Download PointCoordinates-1.0.7.jar](https://github.com/goshkow/PointCoordinates/releases/download/1.0.7/PointCoordinates-1.0.7.jar). Use Paper 1.21.9 or newer with the Java version required by your server. To upgrade, stop the server, replace the previous plugin JAR and keep the data folder. To build from source, run `mvn clean verify` with JDK 21 or 25.
+
+If a teleport is cancelled or its destination is unavailable, the player can retry without a new cooldown. The plugin requests a refund from Vault for any completed debit on a failed teleport. If the provider rejects the refund, the player receives a warning and the server logs the UUID and amount for manual recovery.
+
 PointCoordinates is a marker plugin for Minecraft servers that helps players save important places, keep coordinates organized, and get back to them quickly.
 
 Instead of memorizing coordinates or searching through old chat messages, players can create named markers, share public locations, open marker info, and teleport when the server allows it. For admins, the plugin stays flexible and easy to control without turning into a mess.
@@ -47,7 +53,7 @@ Optional aliases:
 - `/pc`
 - `/pt`
 
-Each alias can be enabled or disabled separately in `config.yml`.
+Each alias can be enabled or disabled separately in `config.yml`. If another plugin already owns the command, PointCoordinates leaves it alone. Use `/pcords` in that case.
 
 ### Command branches
 

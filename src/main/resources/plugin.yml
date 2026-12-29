@@ -1,7 +1,7 @@
 name: PointCoordinates
-version: '1.0.3'
+version: '${project.version}'
 main: goshkow.cords.CordsPlugin
-api-version: '1.21'
+api-version: '1.21.9'
 softdepend:
   - Vault
   - CombatLogX

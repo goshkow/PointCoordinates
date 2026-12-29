@@ -4,6 +4,7 @@
   shutdown_complete: "PointCoordinates завершил отключение."
   moved: "&cВы переместились!"
   teleported: "&aТелепортация завершена!"
+  teleport_failed: "&cНе удалось телепортироваться."
   your_cords: "Ваши метки"
   no_cords: "&cУ вас сейчас нет меток."
   list_header: "Доступные метки:"
@@ -139,6 +140,7 @@ worlds:
 integrations:
   vault:
     transaction_failed: "&cТранзакция не удалась: "
+    refund_failed: "&cНе удалось вернуть ${amount}. Обратитесь к администратору."
     charged: "-$${amount} снято с вашего счёта."
     not_enough_money: "&cУ вас недостаточно денег для телепортации! Требуется минимум $${amount}."
   combatlogx:

@@ -4,6 +4,7 @@
   shutdown_complete: "PointCoordinates 已关闭。"
   moved: "&c你移动了!"
   teleported: "&a传送成功!"
+  teleport_failed: "&c传送失败。"
   your_cords: "你的标记"
   no_cords: "&c你目前没有任何标记。"
   list_header: "可用标记:"
@@ -139,6 +140,7 @@ worlds:
 integrations:
   vault:
     transaction_failed: "&c交易失败: "
+    refund_failed: "&c未能退还 ${amount}，请联系管理员。"
     charged: "已从你的账户扣除 $${amount}。"
     not_enough_money: "&c你没有足够的钱进行传送! 至少需要 $${amount}。"
   combatlogx:

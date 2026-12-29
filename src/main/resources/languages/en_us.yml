@@ -22,6 +22,7 @@ messages:
   shutdown_complete: "PointCoordinates shutdown complete."
   moved: "&cYou moved!"
   teleported: "&aTeleported!"
+  teleport_failed: "&cTeleportation failed."
   your_cords: "Your markers"
   no_cords: "&cYou currently have no markers."
   list_header: "Available markers:"
@@ -141,6 +142,7 @@ worlds:
 integrations:
   vault:
     transaction_failed: "&cTransaction failed: "
+    refund_failed: "&cThe server could not refund ${amount}. Please contact an administrator."
     charged: "-$${amount} has been taken from your account."
     not_enough_money: "&cYou do not have enough money to teleport! A minimum of $${amount} is required."
   combatlogx:

@@ -29,14 +29,11 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Field;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 public final class CordsPlugin extends JavaPlugin implements Listener {
@@ -46,7 +43,7 @@ public final class CordsPlugin extends JavaPlugin implements Listener {
     private final CordLogger logger = new CordLogger("PointCoordinates");
     private long startupTime;
     private CordCommand commandExecutor;
-    private final Set<String> registeredAliases = new HashSet<>();
+    private final AliasRegistry aliases = new AliasRegistry();
 
     private static String prefix = "";
     private static String accentColor = "";
@@ -128,7 +125,7 @@ public final class CordsPlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         logger.info(LanguagePack.translate("messages.shutdown_start"));
         ConfirmationService.clearAll();
-        unregisterAliasCommands();
+        aliases.clear(Bukkit.getCommandMap());
         shutdownMapIntegrations();
         CordRepository.saveAll();
         logger.info(LanguagePack.translate("messages.shutdown_complete"));
@@ -197,7 +194,7 @@ public final class CordsPlugin extends JavaPlugin implements Listener {
     }
 
     private void refreshAliasCommands() {
-        unregisterAliasCommands();
+        aliases.clear(Bukkit.getCommandMap());
         registerAliasCommands();
     }
 
@@ -231,17 +228,7 @@ public final class CordsPlugin extends JavaPlugin implements Listener {
     }
 
     private void registerAliasCommand(String alias, PluginCommand baseCommand) {
-        CommandMap commandMap = getCommandMap();
-        if (commandMap == null) {
-            return;
-        }
-
-        String normalizedAlias = alias.toLowerCase(Locale.ROOT);
-        if (registeredAliases.contains(normalizedAlias)) {
-            return;
-        }
-
-        Command aliasCommand = new Command(normalizedAlias) {
+        Command aliasCommand = new Command(alias) {
             @Override
             public boolean execute(CommandSender sender, String label, String[] args) {
                 return commandExecutor.onCommand(sender, baseCommand, label, args);
@@ -258,60 +245,32 @@ public final class CordsPlugin extends JavaPlugin implements Listener {
         if (baseCommand.getPermission() != null) {
             aliasCommand.setPermission(baseCommand.getPermission());
         }
-        commandMap.register(getName().toLowerCase(Locale.ROOT), aliasCommand);
-        registeredAliases.add(normalizedAlias);
+        aliases.register(Bukkit.getCommandMap(), getName().toLowerCase(Locale.ROOT), aliasCommand);
     }
 
-    private void unregisterAliasCommands() {
-        if (registeredAliases.isEmpty()) {
-            return;
+    static final class AliasRegistry {
+        private final Map<String, Command> registered = new HashMap<>();
+
+        void register(CommandMap commandMap, String namespace, Command command) {
+            String alias = command.getName();
+            String namespaced = namespace + ":" + alias;
+            Map<String, Command> known = commandMap.getKnownCommands();
+            // Paper may replace an existing alias or namespaced command during registration.
+            if (known.containsKey(alias) || known.containsKey(namespaced)) {
+                return;
+            }
+            commandMap.register(namespace, command);
+            registered.put(namespaced, command);
         }
 
-        CommandMap commandMap = getCommandMap();
-        Map<String, Command> knownCommands = getKnownCommands(commandMap);
-        if (knownCommands == null) {
-            registeredAliases.clear();
-            return;
-        }
-
-        String prefix = getName().toLowerCase(Locale.ROOT) + ":";
-        for (String alias : new ArrayList<>(registeredAliases)) {
-            Command command = knownCommands.remove(alias);
-            if (command != null) {
+        void clear(CommandMap commandMap) {
+            Map<String, Command> known = commandMap.getKnownCommands();
+            registered.forEach((namespaced, command) -> {
+                known.remove(command.getName(), command);
+                known.remove(namespaced, command);
                 command.unregister(commandMap);
-            }
-            Command namespaced = knownCommands.remove(prefix + alias);
-            if (namespaced != null) {
-                namespaced.unregister(commandMap);
-            }
-            registeredAliases.remove(alias);
-        }
-    }
-
-    private CommandMap getCommandMap() {
-        try {
-            Field field = Bukkit.getServer().getClass().getDeclaredField("commandMap");
-            field.setAccessible(true);
-            return (CommandMap) field.get(Bukkit.getServer());
-        } catch (ReflectiveOperationException exception) {
-            getLogger().warning("Unable to access the server command map.");
-            return null;
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, Command> getKnownCommands(CommandMap commandMap) {
-        if (commandMap == null) {
-            return null;
-        }
-
-        try {
-            Field field = commandMap.getClass().getDeclaredField("knownCommands");
-            field.setAccessible(true);
-            return (Map<String, Command>) field.get(commandMap);
-        } catch (ReflectiveOperationException exception) {
-            getLogger().warning("Unable to access registered commands.");
-            return null;
+            });
+            registered.clear();
         }
     }
 

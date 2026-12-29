@@ -6,8 +6,6 @@ import goshkow.cords.integration.VaultBridge;
 import goshkow.cords.model.CordEntry;
 import goshkow.cords.util.PermissionGate;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.milkbowl.vault.economy.Economy;
-import net.milkbowl.vault.economy.EconomyResponse;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.Sound;
@@ -15,17 +13,18 @@ import org.bukkit.SoundCategory;
 import org.bukkit.Bukkit;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Map;
+import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 public final class TeleportService {
-    private static final Set<UUID> teleporting = ConcurrentHashMap.newKeySet();
+    private static final Map<UUID, Countdown> teleporting = new ConcurrentHashMap<>();
     private static final Set<UUID> ignoreMoveOnce = ConcurrentHashMap.newKeySet();
-    private static final Map<UUID, String> teleportScopes = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> cooldowns = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> recentTeleports = new ConcurrentHashMap<>();
 
@@ -43,7 +42,7 @@ public final class TeleportService {
         String scopePath = entry.publicEntry() ? "labels.public" : "labels.personal";
 
         UUID playerId = player.getUniqueId();
-        if (teleporting.contains(playerId)) {
+        if (isTeleporting(playerId)) {
             return;
         }
 
@@ -66,13 +65,33 @@ public final class TeleportService {
             }
         }
 
+        if (!canContinue(player)) {
+            return;
+        }
+
+        Countdown countdown = new Countdown(player, entry);
+        if (teleporting.putIfAbsent(playerId, countdown) != null) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTaskTimer(CordsPlugin.getInstance(), countdown::tick, 0L, 20L);
+        } catch (RuntimeException exception) {
+            teleporting.remove(playerId, countdown);
+            throw exception;
+        }
+    }
+
+    private static boolean canContinue(Player player) {
+        if (!player.isOnline()) {
+            return false;
+        }
         if (CombatLogBridge.isActive() && CombatLogBridge.isInCombat(player)
                 && !CordsPlugin.getInstance().getConfig().getBoolean("integrations.combatlogx.combat.teleport", false)) {
             player.sendMessage(CordsPlugin.getPrefix() + LanguagePack.translate("integrations.combatlogx.in_combat"));
             if (CordsPlugin.isSoundsEnabled()) {
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 1.0f);
             }
-            return;
+            return false;
         }
 
         if (CordsPlugin.isVaultHooked() && !VaultBridge.hasRequiredBalance(player)) {
@@ -81,70 +100,35 @@ public final class TeleportService {
             if (CordsPlugin.isSoundsEnabled()) {
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 1.0f);
             }
-            return;
+            return false;
+        }
+        return true;
+    }
+
+    private static final class Countdown {
+        private final Player player;
+        private final CordEntry entry;
+        private int secondsLeft = 5;
+
+        private Countdown(Player player, CordEntry entry) {
+            this.player = player;
+            this.entry = entry;
         }
 
-        teleporting.add(playerId);
-        teleportScopes.put(playerId, scopePath);
-
-        new BukkitRunnable() {
-            private int secondsLeft = 5;
-
-            @Override
-            public void run() {
-                if (!teleporting.contains(playerId)) {
-                    cancel();
+        private void tick(BukkitTask task) {
+            UUID playerId = player.getUniqueId();
+            boolean waiting = false;
+            try {
+                // A cancelled timer may still fire after the player has started another one.
+                if (teleporting.get(playerId) != this || !canContinue(player)) {
                     return;
                 }
-
-                if (CombatLogBridge.isActive() && CombatLogBridge.isInCombat(player)
-                        && !CordsPlugin.getInstance().getConfig().getBoolean("integrations.combatlogx.combat.teleport", false)) {
-                    player.sendMessage(CordsPlugin.getPrefix() + LanguagePack.translate("integrations.combatlogx.in_combat"));
-                    cancelTeleport(playerId);
-                    if (CordsPlugin.isSoundsEnabled()) {
-                        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 1.0f);
-                    }
-                    cancel();
-                    return;
-                }
-
-                if (CordsPlugin.isVaultHooked() && !VaultBridge.hasRequiredBalance(player)) {
-                    player.sendMessage(CordsPlugin.getPrefix() + LanguagePack.translate("integrations.vault.not_enough_money")
-                            .replace("${amount}", String.valueOf(CordsPlugin.getInstance().getConfig().getDouble("integrations.vault.charge_amount", 5.0))));
-                    cancelTeleport(playerId);
-                    if (CordsPlugin.isSoundsEnabled()) {
-                        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 1.0f);
-                    }
-                    cancel();
-                    return;
-                }
-
                 if (secondsLeft <= 0) {
                     if (CordsPlugin.isSoundsEnabled()) {
                         player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1.0f, 1.0f);
                     }
 
-                    if (CordsPlugin.isVaultHooked()) {
-                        Economy economy = VaultBridge.economy();
-                        double charge = CordsPlugin.getInstance().getConfig().getDouble("integrations.vault.charge_amount", 5.0);
-                        EconomyResponse response = economy == null ? null : economy.withdrawPlayer(player, charge);
-                        if (response != null && response.transactionSuccess()) {
-                            player.sendMessage(CordsPlugin.getPrefix()
-                                    + LanguagePack.translate("messages.teleported")
-                                    + " "
-                                    + LanguagePack.translate("integrations.vault.charged").replace("${amount}", String.valueOf(response.amount)));
-                            teleportNow(player, entry);
-                        } else if (response != null) {
-                            player.sendMessage(CordsPlugin.getPrefix()
-                                    + LanguagePack.translate("integrations.vault.transaction_failed")
-                                    + response.errorMessage);
-                        }
-                    } else {
-                        player.sendMessage(CordsPlugin.getPrefix() + LanguagePack.translate("messages.teleported"));
-                        teleportNow(player, entry);
-                    }
-
-                    cancel();
+                    moveToMarker(player, entry, true);
                     return;
                 }
 
@@ -159,26 +143,61 @@ public final class TeleportService {
                 }
 
                 secondsLeft--;
+                waiting = true;
+            } finally {
+                if (!waiting) {
+                    // The teleport event can itself cancel this countdown and start a new one.
+                    teleporting.remove(playerId, this);
+                    task.cancel();
+                }
             }
-        }.runTaskTimer(CordsPlugin.getInstance(), 0L, 20L);
+        }
     }
 
     public static void teleportNow(Player player, CordEntry entry) {
+        cancelTeleport(player.getUniqueId());
+        moveToMarker(player, entry, false);
+    }
+
+    private static boolean move(Player player, Location target) {
+        try {
+            if (player.teleport(target, PlayerTeleportEvent.TeleportCause.PLUGIN)) {
+                return true;
+            }
+        } catch (RuntimeException exception) {
+            CordsPlugin.getInstance().getLogger().log(Level.WARNING, "Teleport failed for " + player.getUniqueId(), exception);
+        }
+        player.sendMessage(CordsPlugin.getPrefix() + LanguagePack.translate("messages.teleport_failed"));
+        return false;
+    }
+
+    private static void moveToMarker(Player player, CordEntry entry, boolean scheduled) {
         Location source = entry.location();
-        if (source.getWorld() == null) {
+        if (source == null || !source.isWorldLoaded()) {
+            player.sendMessage(CordsPlugin.getPrefix() + LanguagePack.translate("messages.teleport_failed"));
+            return;
+        }
+        Location target = source.clone();
+        String payment = "";
+        if (scheduled && CordsPlugin.isVaultHooked()) {
+            OptionalDouble charged = VaultBridge.teleportWithCharge(player, () -> move(player, target));
+            if (charged.isEmpty()) {
+                return;
+            }
+            payment = " " + LanguagePack.translate("integrations.vault.charged")
+                    .replace("${amount}", String.valueOf(charged.getAsDouble()));
+        } else if (!move(player, target)) {
             return;
         }
 
-        Location target = new Location(
-                source.getWorld(),
-                source.getX(),
-                source.getY(),
-                source.getZ(),
-                source.getYaw(),
-                source.getPitch()
-        );
-
-        player.teleport(target, PlayerTeleportEvent.TeleportCause.PLUGIN);
+        UUID playerId = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        ignoreMoveOnce.add(playerId);
+        recentTeleports.put(playerId, now);
+        cooldowns.put(playerId, now);
+        if (scheduled) {
+            player.sendMessage(CordsPlugin.getPrefix() + LanguagePack.translate("messages.teleported") + payment);
+        }
         player.setRotation(target.getYaw(), target.getPitch());
         Bukkit.getScheduler().runTaskLater(CordsPlugin.getInstance(), () -> {
             if (player.isOnline() && player.getWorld().equals(target.getWorld())) {
@@ -186,11 +205,6 @@ public final class TeleportService {
             }
         }, 1L);
         boolean heardByOthers = playArrivalSound(player, target, entry.publicEntry());
-        ignoreMoveOnce.add(player.getUniqueId());
-        recentTeleports.put(player.getUniqueId(), System.currentTimeMillis());
-        cooldowns.put(player.getUniqueId(), System.currentTimeMillis());
-        teleporting.remove(player.getUniqueId());
-        teleportScopes.remove(player.getUniqueId());
 
         if (heardByOthers) {
             player.sendActionBar(LegacyComponentSerializer.legacySection().deserialize(
@@ -295,12 +309,11 @@ public final class TeleportService {
     }
 
     public static boolean isTeleporting(UUID playerId) {
-        return teleporting.contains(playerId);
+        return teleporting.containsKey(playerId);
     }
 
     public static void cancelTeleport(UUID playerId) {
         teleporting.remove(playerId);
-        teleportScopes.remove(playerId);
     }
 
     public static boolean consumeIgnoreFlag(UUID playerId) {
@@ -323,7 +336,8 @@ public final class TeleportService {
     }
 
     public static void sendFeedback(Player player, String message) {
-        sendFeedback(player, message, teleportScopes.getOrDefault(player.getUniqueId(), "labels.personal"));
+        Countdown current = teleporting.get(player.getUniqueId());
+        sendFeedback(player, message, current != null && current.entry.publicEntry() ? "labels.public" : "labels.personal");
     }
 
     public static void sendFeedback(Player player, String message, String scopePath) {

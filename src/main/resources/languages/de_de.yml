@@ -4,6 +4,7 @@ messages:
   shutdown_complete: "PointCoordinates wurde beendet."
   moved: "&cDu hast dich bewegt!"
   teleported: "&aTeleportiert!"
+  teleport_failed: "&cTeleportation fehlgeschlagen."
   your_cords: "Deine Markierungen"
   no_cords: "&cDu hast momentan keine Markierungen."
   list_header: "Verfugbare Markierungen:"
@@ -140,6 +141,7 @@ worlds:
 integrations:
   vault:
     transaction_failed: "&cTransaktion fehlgeschlagen: "
+    refund_failed: "&cDie Rückerstattung von ${amount} ist fehlgeschlagen. Bitte wende dich an einen Administrator."
     charged: "$${amount} wurden von deinem Konto abgebucht."
     not_enough_money: "&cDu hast nicht genug Geld zum Teleportieren! Mindestens $${amount} werden benotigt."
   combatlogx:

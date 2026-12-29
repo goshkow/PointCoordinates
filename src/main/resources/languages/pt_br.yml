@@ -4,6 +4,7 @@ messages:
   shutdown_complete: "PointCoordinates foi encerrado."
   moved: "&cVoce se moveu!"
   teleported: "&aTeleportado!"
+  teleport_failed: "&cFalha no teletransporte."
   your_cords: "Seus marcadores"
   no_cords: "&cVoce nao possui marcadores no momento."
   list_header: "Marcadores disponiveis:"
@@ -140,6 +141,7 @@ worlds:
 integrations:
   vault:
     transaction_failed: "&cA transacao falhou: "
+    refund_failed: "&cNão foi possível reembolsar ${amount}. Fale com um administrador."
     charged: "-$${amount} foi retirado da sua conta."
     not_enough_money: "&cVoce nao tem dinheiro suficiente para teleportar! Sao necessarios pelo menos $${amount}."
   combatlogx:
